@@ -1,0 +1,32 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+alembic
+psycopg2-binary
+pydantic
+pydantic-settings
+
+# Task queue
+celery
+redis
+
+# Data & stats
+yfinance
+pandas
+numpy
+scipy
+statsmodels
+arch
+
+# ML
+tensorflow
+scikit-learn
+joblib
+
+# HTTP
+httpx
+requests
+
+# Utilities
+python-multipart
+python-dotenv

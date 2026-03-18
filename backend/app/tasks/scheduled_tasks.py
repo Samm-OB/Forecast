@@ -1,0 +1,74 @@
+import logging
+from tasks.celery_app import app
+from database import SessionLocal
+
+log = logging.getLogger(__name__)
+
+
+@app.task(name="tasks.scheduled_tasks.task_fetch_prices", bind=True, max_retries=3)
+def task_fetch_prices(self):
+    log.info("[Task] fetch_prices started")
+    try:
+        from services.data_fetcher import refresh_all_prices
+        db = SessionLocal()
+        result = refresh_all_prices(db)
+        db.close()
+        log.info("[Task] fetch_prices done: %s", result)
+        return result
+    except Exception as exc:
+        log.error("[Task] fetch_prices failed: %s", exc)
+        raise self.retry(exc=exc, countdown=300)
+
+
+@app.task(name="tasks.scheduled_tasks.task_run_statistical", bind=True, max_retries=2)
+def task_run_statistical(self):
+    log.info("[Task] run_statistical started")
+    try:
+        from services.model_runner import run_garch_and_arima
+        db = SessionLocal()
+        result = run_garch_and_arima(db)
+        db.close()
+        log.info("[Task] run_statistical done: %s", result)
+        return result
+    except Exception as exc:
+        log.error("[Task] run_statistical failed: %s", exc)
+        raise self.retry(exc=exc, countdown=600)
+
+
+@app.task(name="tasks.scheduled_tasks.task_run_lstm_gnn", bind=True, max_retries=2)
+def task_run_lstm_gnn(self):
+    log.info("[Task] run_lstm_gnn started")
+    try:
+        from services.model_runner import run_lstm_gnn
+        db = SessionLocal()
+        result = run_lstm_gnn(db, epochs=15)
+        db.close()
+        log.info("[Task] run_lstm_gnn done: %s", result)
+        return result
+    except Exception as exc:
+        log.error("[Task] run_lstm_gnn failed: %s", exc)
+        raise self.retry(exc=exc, countdown=900)
+
+
+@app.task(name="tasks.scheduled_tasks.task_evaluate_forecasts", bind=True)
+def task_evaluate_forecasts(self):
+    log.info("[Task] evaluate_forecasts started")
+    try:
+        from services.model_runner import evaluate_matured_forecasts
+        db = SessionLocal()
+        result = evaluate_matured_forecasts(db)
+        db.close()
+        log.info("[Task] evaluate_forecasts done: %s", result)
+        return result
+    except Exception as exc:
+        log.error("[Task] evaluate_forecasts failed: %s", exc)
+        return {"error": str(exc)}
+
+
+@app.task(name="tasks.scheduled_tasks.task_trigger_all")
+def task_trigger_all():
+    task_fetch_prices.delay()
+    task_run_statistical.delay()
+    task_run_lstm_gnn.delay()
+    task_evaluate_forecasts.delay()
+    return {"status": "all tasks queued"}

@@ -1,0 +1,109 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg:         #08080e;
+    --surface:    #0e0e18;
+    --surface-2:  #141422;
+    --surface-3:  #1a1a2e;
+    --border:     rgba(255,255,255,0.06);
+    --border-2:   rgba(255,255,255,0.10);
+    --clyde:      #FFF100;
+    --clyde-dim:  rgba(255,241,0,0.12);
+    --clyde-glow: rgba(255,241,0,0.06);
+    --ember:      #ff6b35;
+    --sky:        #5b9cf6;
+    --mint:       #00e07a;
+    --text:       #f0f0f8;
+    --text-dim:   rgba(240,240,248,0.55);
+    --text-mute:  rgba(240,240,248,0.25);
+    --text-faint: rgba(240,240,248,0.12);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+    -webkit-font-smoothing: antialiased;
+    margin: 0;
+  }
+  ::-webkit-scrollbar       { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,241,0,0.2); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,241,0,0.4); }
+}
+
+@layer utilities {
+  .font-display { font-family: 'DM Serif Display', Georgia, serif; }
+  .font-mono    { font-family: 'JetBrains Mono', monospace; }
+
+  .h2-alt {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(2rem, 4vw, 3rem);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: rgba(240,240,248,0.93);
+  }
+  .h4-alt {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(1.25rem, 2vw, 1.6rem);
+    line-height: 1.25;
+    color: rgba(240,240,248,0.85);
+  }
+  .p-eyebrow {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.625rem;
+    font-weight: 500;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-mute);
+  }
+  .book { font-weight: 300; color: var(--text-dim); }
+
+  .box-shadow {
+    box-shadow: 0 4px 24px rgba(0,0,0,0.35), 0 1px 3px rgba(0,0,0,0.2);
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .box-shadow-clyde {
+    box-shadow: 0 0 0 1px rgba(255,241,0,0.15), 0 8px 32px rgba(255,241,0,0.06);
+  }
+  .link { color: var(--text-dim); transition: color 0.2s; }
+  .link:hover { color: var(--text); }
+
+  .animate-fade-up {
+    opacity: 0;
+    animation: fade-up 0.55s cubic-bezier(0.22,1,0.36,1) forwards;
+  }
+  .animate-pulse-slow { animation: pulse-glow 3s ease-in-out infinite; }
+  .clyde-grid {
+    background-image:
+      linear-gradient(rgba(255,241,0,0.018) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,241,0,0.018) 1px, transparent 1px);
+    background-size: 52px 52px;
+  }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0);    }
+}
+@keyframes pulse-glow {
+  0%,100% { opacity: 0.6; box-shadow: 0 0 4px #FFF100; }
+  50%     { opacity: 1;   box-shadow: 0 0 12px #FFF100; }
+}
+
+.recharts-tooltip-wrapper .recharts-default-tooltip {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border-2) !important;
+  border-radius: 10px !important;
+  color: var(--text) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 11px !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4) !important;
+}

@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+
+# Virtual environment
+venv/
+forecast/
+env/
+.env
+
+# Database
+*.db
+*.sqlite3
+
+# ML model artifacts
+artifacts/
+*.pkl
+*.keras
+*.h5
+
+
+# Node / React
+node_modules/
+frontend/build/
+frontend/.env
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+celerybeat-schedule
