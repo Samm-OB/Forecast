@@ -79,7 +79,7 @@ export default function TopNav() {
               fontWeight: 400,
               marginLeft: 2,
             }}>
-              by AI
+              by Samuel.O
             </span>
           </div>
 
