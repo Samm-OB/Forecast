@@ -1,6 +1,7 @@
 import logging
 from tasks.celery_app import app
 from database import SessionLocal
+from celery import chain, group
 
 log = logging.getLogger(__name__)
 
@@ -67,8 +68,40 @@ def task_evaluate_forecasts(self):
 
 @app.task(name="tasks.scheduled_tasks.task_trigger_all")
 def task_trigger_all():
-    task_fetch_prices.delay()
-    task_run_statistical.delay()
-    task_run_lstm_gnn.delay()
-    task_evaluate_forecasts.delay()
-    return {"status": "all tasks queued"}
+    """
+    FIXED: Run tasks in proper sequence using Celery chains.
+    1. Fetch prices first
+    2. Then run models in parallel
+    3. Finally evaluate forecasts after everything completes
+    """
+    # Create a workflow: fetch -> models (parallel) -> evaluate
+    workflow = chain(
+        task_fetch_prices.si(),  # .si() = immutable signature (doesn't pass result)
+        group(
+            task_run_statistical.si(),
+            task_run_lstm_gnn.si()
+        ),
+        task_evaluate_forecasts.si()
+    )
+    
+    result = workflow.apply_async()
+    return {"status": "orchestrated pipeline started", "chain_id": result.id}
+
+
+# Alternative: Simple sequential version if Celery chains don't work
+@app.task(name="tasks.scheduled_tasks.task_trigger_all_sequential")
+def task_trigger_all_sequential():
+    """Run all tasks sequentially - guaranteed order but slower."""
+    results = {}
+    
+    # 1. Fetch prices first
+    results['fetch'] = task_fetch_prices()
+    
+    # 2. Run models
+    results['garch_arima'] = task_run_statistical()
+    results['lstm_gnn'] = task_run_lstm_gnn()
+    
+    # 3. Evaluate after models complete
+    results['evaluate'] = task_evaluate_forecasts()
+    
+    return results

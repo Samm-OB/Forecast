@@ -116,7 +116,7 @@ def upsert_prices(db: Session, stock_id: int, df: pd.DataFrame) -> int:
 
 # ── Main refresh function ──────────────────────────────────────────────────────
 
-def refresh_all_prices(db: Session, lookback_days: int = 500) -> dict:
+def refresh_all_prices(db: Session, lookback_days: int = 100) -> dict:
     """Fetch and store prices for all configured tickers."""
     seed_stocks(db)
     summary = {}
