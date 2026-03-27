@@ -1433,22 +1433,26 @@ class LSTMGNNModel:
         Returns:
             X: (S, seq_len, N, F)
             y_price: (S, N, horizon) – actual close prices
-            y_vol: (S, N, horizon) – volatility feature from future
+            y_vol: (S, N, horizon) – squared log returns (realised daily volatility)
         """
         T, N, F = features.shape
         X_list, y_price_list, y_vol_list = [], [], []
 
+        # Compute log returns from close prices (daily)
+        log_returns = np.diff(np.log(targets), axis=0)  # (T-1, N)
+
         for i in range(self.seq_len, T - self.forecast_horizon + 1):
             X_list.append(features[i - self.seq_len: i])
 
-            # Price target: actual close for next horizon days
+            # Price target: actual close for next `horizon` days
             price_window = targets[i: i + self.forecast_horizon]  # (horizon, N)
             y_price_list.append(price_window.T)                   # (N, horizon)
 
-            # Volatility target: use the volatility feature (index 4 in FEATURE_COLS) from the target days
-            vol_idx = FEATURE_COLS.index('volatility')
-            vol_window = features[i: i + self.forecast_horizon, :, vol_idx]  # (horizon, N)
-            y_vol_list.append(vol_window.T)                                  # (N, horizon)
+            # Volatility target: squared log returns of the forecast period
+            # The return for day i (first forecast day) is log_returns[i-1]
+            ret_window = log_returns[i-1: i-1 + self.forecast_horizon]  # (horizon, N)
+            vol_target = ret_window ** 2                                # (horizon, N)
+            y_vol_list.append(vol_target.T)                             # (N, horizon)
 
         X = np.array(X_list, dtype=np.float32)
         y_price = np.array(y_price_list, dtype=np.float32)
