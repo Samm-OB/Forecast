@@ -53,7 +53,7 @@ export default function MetricsPage() {
 
       {/* All-stocks summary bar charts */}
       <div>
-        <SectionTitle sub="Average error across all stocks">Global Performance Summary</SectionTitle>
+        <SectionHeading sub="Average error across all stocks">Global Performance Summary</SectionHeading>
         {summary.length === 0 ? (
           <EmptyState message="No metrics yet. Metrics are computed after forecast target dates pass." />
         ) : (

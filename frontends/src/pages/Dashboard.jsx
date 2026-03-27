@@ -329,7 +329,7 @@
 
 
 import { useState, useEffect } from 'react';
-import { fetchStocks, fetchPrices, fetchForecasts, fetchMetricsSummary, triggerPipeline } from '../services/api';
+import { fetchStocks, fetchPrices, fetchForecasts, fetchMetricsSummary, triggerPipeline } from '../services/Api';
 import StockSelector from '../components/StockSelector';
 import ForecastChart from '../components/ForecastChart';
 import { StatCard, Spinner, EmptyState, ModelTag, StatusBanner, MODEL_COLORS, PURPLE, YELLOW } from '../components/UI';
