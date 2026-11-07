@@ -4,16 +4,16 @@ from typing import List
 import os
 
 class Settings(BaseSettings):
-    database_url: str = "postgresql://postgres:sam123@localhost:5432/finforecast"
+    database_url: str = "postgresql://finuser:finpass@localhost:5432/finforecast"
     redis_url: str = "redis://localhost:6379/0"
-    artifacts_dir: str = "/app/artifacts"
+    artifacts_dir: str = "./artifacts"
 
-    host: str
-    port: int
-    secret_key: str
-    environment: str
-    debug: bool
-    cors_origins: List[str]
+    host: str = "0.0.0.0"
+    port: int = 8000
+    secret_key: str = "change-me"
+    environment: str = "development"
+    debug: bool = False
+    cors_origins: List[str] = ["http://localhost:5173", "http://localhost:3000"]
 
     international_tickers: List[str] = ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA"]
     ngx_tickers: List[str] = [

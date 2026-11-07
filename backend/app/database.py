@@ -4,7 +4,11 @@ from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 from sqlalchemy.sql import func
 from config import settings
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+# SQLAlchemy 2.1 maps bare "postgresql://" to psycopg v3; we ship psycopg2-binary.
+_db_url = settings.database_url
+if _db_url.startswith("postgresql://"):
+    _db_url = _db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+engine = create_engine(_db_url, pool_pre_ping=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 

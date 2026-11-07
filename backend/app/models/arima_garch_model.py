@@ -19,7 +19,7 @@ from arch import arch_model
 warnings.filterwarnings("ignore")
 log = logging.getLogger(__name__)
 
-ARTIFACTS_DIR = os.getenv("ARTIFACTS_DIR", "/app/artifacts")
+ARTIFACTS_DIR = os.getenv("ARTIFACTS_DIR", "./artifacts")
 
 
 def _best_arima_order(log_returns: pd.Series, max_p: int = 3, max_q: int = 3) -> Tuple[int, int, int]:

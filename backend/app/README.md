@@ -29,8 +29,8 @@ finforecast/
 │   │       ├── celery_app.py     # Celery + Beat schedule
 │   │       └── scheduled_tasks.py
 │   ├── alembic/                  # DB migrations
-│   └── requirements.txt
-├── frontend/
+│   └── requirements.txt   (+ app/backtest.py: walk-forward vs naive baseline)
+├── frontends/
 │   └── src/
 │       ├── App.jsx               # Router shell
 │       ├── pages/
@@ -67,16 +67,14 @@ finforecast/
 - **Forecast**: ARIMA mean returns + GARCH volatility → price path + CI
 - Artifact saved: `artifacts/arima_garch_{TICKER}.pkl`
 
-### 3. LSTM-GNN — Multi-Stock Spatio-Temporal Hybrid
-- **Graph**: Correlation-based adjacency matrix across all stocks (|corr| > 0.3)
-- **Normalisation**: D^{-1/2} A D^{-1/2} (symmetric)
-- **Architecture**:
-  - GCN layer at each timestep: `H_t = ReLU(Â × X_t × W)`
-  - Stacked embeddings fed into LSTM (seq_len=30)
-  - Dense output: `(N_stocks, forecast_horizon=15)`
-- **Features per stock**: log_return, RSI-14, MACD, OBV, 20-day volatility, 5-day rolling mean
-- **Training**: Joint loss across all stocks, early stopping, 80/20 split
-- Artifacts: `artifacts/lstm_gnn_keras.keras` + `artifacts/lstm_gnn_meta.pkl`
+### 3. Graph-Attention + Transformer ("lstm_gnn")
+Legacy name kept for API/DB compatibility; there is **no LSTM** in it.
+- Graph attention over all stocks at each timestep, then a Transformer encoder over the 30-day window.
+- Scale-free features (log return, RSI, MACD/close, volume change, 20d vol, close/MA5-1), scaler fit on training rows only.
+- Predicts **cumulative log returns** (Normal NLL) -> price = last_close * exp(r). Volatility head predicts |daily return|.
+- Chronological validation with a 15-day gap (no overlap leakage); best weights restored; dropout off at inference.
+
+**Honest caveat:** daily prices are close to a random walk. GARCH models give a (useful) volatility band but a roughly flat price path. Run `python backtest.py` to see whether any model beats the "no change" baseline before trusting a forecast.
 
 ---
 
@@ -93,35 +91,27 @@ finforecast/
 
 ## Quick Start
 
-### Prerequisites
-- Docker + Docker Compose
-- 8 GB RAM recommended (TensorFlow LSTM-GNN training)
-
-### 1. Clone and start
-
+### Docker (from repo root)
 ```bash
-git clone <repo>
-cd finforecast
-docker compose up --build
+docker compose up --build        # postgres, redis, api (:8000), celery worker + beat
+cd frontends && npm install && npm run dev   # UI on http://localhost:5173
 ```
+Then open http://localhost:8000/api/pipeline/run to fetch prices and train/forecast.
 
-Services:
-| Service        | URL                       |
-|----------------|---------------------------|
-| React UI       | http://localhost:3000     |
-| FastAPI docs   | http://localhost:8000/docs|
-| PostgreSQL     | localhost:5432            |
-| Redis          | localhost:6379            |
+### Local (Windows/macOS/Linux, Python 3.11)
+```bash
+docker compose up postgres redis
+cd backend && python -m venv venv && venv/Scripts/activate && pip install -r requirements.txt
+cd app && cp ../../.env.example .env      # all settings have defaults; edit DATABASE_URL if needed
+uvicorn main:app --reload --port 8000
+celery -A tasks.celery_app worker --loglevel=info -P solo   # second terminal
+```
+Set `VITE_API_URL` in `frontends/.env` if the API is not on localhost:8000.
 
-### 2. Seed data and run the first pipeline
-
-Open http://localhost:8000/api/pipeline/run  
-— or click **▶ Run Pipeline** from the Settings page in the UI.
-
-The pipeline will:
-1. Fetch 2 years of history for all 10 tickers
-2. Train all 3 models
-3. Store 15-day forecasts in Postgres
+### Evaluate honestly
+```bash
+cd backend/app && python backtest.py [--lstm]
+```
 
 ### 3. View forecasts
 

@@ -16,7 +16,7 @@ from arch import arch_model
 
 log = logging.getLogger(__name__)
 
-ARTIFACTS_DIR = os.getenv("ARTIFACTS_DIR", "/app/artifacts")
+ARTIFACTS_DIR = os.getenv("ARTIFACTS_DIR", "./artifacts")
 
 
 class GARCHModel:

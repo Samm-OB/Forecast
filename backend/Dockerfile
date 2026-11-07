@@ -13,4 +13,5 @@ COPY . .
 
 RUN mkdir -p /app/artifacts
 
+WORKDIR /app/app
 EXPOSE 8000

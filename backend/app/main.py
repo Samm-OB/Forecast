@@ -6,6 +6,7 @@ import logging
 
 from database import create_tables
 from routers import stocks, forecasts, metrics
+from config import settings
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(name)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -36,7 +37,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
