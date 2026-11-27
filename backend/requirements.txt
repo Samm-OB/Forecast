@@ -1,32 +1,41 @@
-fastapi
-uvicorn[standard]
-sqlalchemy
-alembic
-psycopg2-binary
-pydantic
-pydantic-settings
+# Pinned to versions verified together (full pipeline + tests, 2026-11-27).
+# Unpinned installs broke ARIMA-GARCH once (statsmodels 0.15 index change);
+# bump deliberately and re-run `python -m pytest tests` + the pipeline.
+
+# API
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+sqlalchemy==2.1.9
+alembic==1.20.1
+psycopg2-binary==2.9.13
+pydantic==2.14.4
+pydantic-settings==2.16.3
 
 # Task queue
-celery
-redis
+celery==5.7.0
+redis==8.2.0
 
 # Data & stats
-yfinance
-pandas
-numpy
-scipy
-statsmodels
-arch
+yfinance==1.8.0
+pandas==3.1.1
+numpy==2.4.6
+scipy==1.17.1
+statsmodels==0.15.0
+arch==9.0.0
 
 # ML
-tensorflow
-scikit-learn
-joblib
+tensorflow==2.21.0
+keras==3.15.1
+scikit-learn==1.9.1
+joblib==1.6.0
 
 # HTTP
-httpx
-requests
+httpx==0.29.0
+requests==2.34.2
 
 # Utilities
-python-multipart
-python-dotenv
+python-multipart==0.0.34
+python-dotenv==1.2.4
+
+# Tests
+pytest==9.2.0

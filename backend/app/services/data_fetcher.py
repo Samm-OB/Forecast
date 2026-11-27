@@ -5,11 +5,13 @@ Data Fetcher Service
 - CSV fallback for NGX stocks
 """
 
+import io
 import logging
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Optional
 
+import numpy as np
 import pandas as pd
 import yfinance as yf
 from sqlalchemy.orm import Session
@@ -147,7 +149,7 @@ def ingest_ngx_csv(db: Session, file_bytes: bytes, filename: str) -> dict:
     Handles NGX stocks that can't be fetched via yfinance.
     """
     try:
-        df = pd.read_csv(pd.io.common.BytesIO(file_bytes), parse_dates=["date"])
+        df = pd.read_csv(io.BytesIO(file_bytes), parse_dates=["date"])
     except Exception as e:
         raise ValueError(f"Could not parse CSV: {e}")
 
@@ -187,12 +189,19 @@ def load_prices_df(db: Session, stock_id: int, min_rows: int = 60) -> pd.DataFra
     if len(rows) < min_rows:
         return pd.DataFrame()
 
+    def _f(v):
+        return float(v) if v is not None else np.nan
+
     df = pd.DataFrame([{
         "date": r.date,
-        "open": float(r.open or 0),
-        "high": float(r.high or 0),
-        "low": float(r.low or 0),
-        "close": float(r.close or 0),
+        "open": _f(r.open),
+        "high": _f(r.high),
+        "low": _f(r.low),
+        "close": _f(r.close),
         "volume": int(r.volume or 0),
     } for r in rows]).set_index("date")
+    # A missing (or zero) close would make log returns -inf; drop those days.
+    df = df[df["close"] > 0]
+    if len(df) < min_rows:
+        return pd.DataFrame()
     return df

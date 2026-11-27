@@ -16,13 +16,15 @@ import pandas as pd
 from statsmodels.tsa.arima.model import ARIMA
 from arch import arch_model
 
+from models.garch_model import price_path_with_band
+
 warnings.filterwarnings("ignore")
 log = logging.getLogger(__name__)
 
 ARTIFACTS_DIR = os.getenv("ARTIFACTS_DIR", "./artifacts")
 
 
-def _best_arima_order(log_returns: pd.Series, max_p: int = 3, max_q: int = 3) -> Tuple[int, int, int]:
+def _best_arima_order(log_returns: np.ndarray, max_p: int = 3, max_q: int = 3) -> Tuple[int, int, int]:
     """Grid search ARIMA(p, 0, q) orders by AIC."""
     best_aic = np.inf
     best_order = (1, 0, 0)
@@ -72,14 +74,17 @@ class ARIMAGARCHModel:
         log_returns = np.log(close / close.shift(1)).dropna()
         self.log_returns = log_returns
 
-        # Step 1: fit ARIMA
-        self.arima_order = _best_arima_order(log_returns)
-        self.arima_result = ARIMA(log_returns, order=self.arima_order).fit(
+        # Step 1: fit ARIMA. Pass a plain array: trading-day dates have no
+        # regular frequency, and statsmodels >= 0.15 refuses to forecast
+        # past such an index ("No supported index is available").
+        y = log_returns.to_numpy()
+        self.arima_order = _best_arima_order(y)
+        self.arima_result = ARIMA(y, order=self.arima_order).fit(
             method_kwargs={"warn_convergence": False}
         )
 
         # Step 2: extract residuals → fit GARCH
-        residuals = self.arima_result.resid.dropna() * 100  # scale to %
+        residuals = pd.Series(self.arima_result.resid).dropna() * 100  # scale to %
         garch = arch_model(residuals, vol="GARCH", p=1, q=1, mean="Zero", dist="normal")
         self.garch_result = garch.fit(disp="off", show_warning=False)
 
@@ -99,25 +104,14 @@ class ARIMAGARCHModel:
 
         # ARIMA mean forecast
         arima_fc = self.arima_result.get_forecast(steps=horizon)
-        mean_returns = arima_fc.predicted_mean.values  # log return per day
+        mean_returns = np.asarray(arima_fc.predicted_mean)  # log return per day
 
         # GARCH volatility forecast (on residuals, % scale)
         garch_fc = self.garch_result.forecast(horizon=horizon, reindex=False)
         cond_vol = np.sqrt(garch_fc.variance.values[-1]) / 100  # back to decimal
 
-        # Convert to prices
-        prices, lowers, uppers = [], [], []
-        price = self.last_price
-        for i in range(horizon):
-            r = float(mean_returns[i])
-            v = float(cond_vol[i])
-            price_next = price * np.exp(r)
-            lower = price * np.exp(r - 1.96 * v)
-            upper = price * np.exp(r + 1.96 * v)
-            prices.append(float(price_next))
-            lowers.append(float(lower))
-            uppers.append(float(upper))
-            price = price_next
+        # Convert to prices (band widens with cumulative variance)
+        prices, lowers, uppers = price_path_with_band(self.last_price, mean_returns, cond_vol)
 
         last_date = self.log_returns.index[-1]
         if isinstance(last_date, str):

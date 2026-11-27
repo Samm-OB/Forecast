@@ -1,172 +1,121 @@
-import { useState, useEffect, useRef } from 'react';
-import { fetchStocks, triggerPipeline, uploadNGXCsv } from '../services/Api';
-import { StatCard, Spinner, SectionHeading, Badge } from '../components/UI';
+import { useRef, useState } from 'react';
+import { triggerPipeline, uploadNGXCsv } from '../services/Api';
+import { useApp } from '../context/appContext';
+import { MODEL_LABELS, pad2 } from '../theme';
+import { Card, PageHeader, SectionHeading, Spinner, StatusBanner } from '../components/UI';
+
+const SCHEDULE = [
+  ['06:00', 'Fetch prices', 'Yahoo Finance pull for every ticker'],
+  ['07:00', `${MODEL_LABELS.garch} + ${MODEL_LABELS.arima_garch}`, 'Refit per stock, 15-day forecast'],
+  ['08:00', MODEL_LABELS.lstm_gnn, 'Joint training across all stocks'],
+  ['09:00', 'Evaluate', 'Fill actuals, compute MAE / RMSE / MAPE'],
+];
 
 export default function SettingsPage() {
-  const [stocks,    setStocks]    = useState([]);
-  const [loading,   setLoading]   = useState(false);
-  const [pipeMsg,   setPipeMsg]   = useState('');
-  const [uploadMsg, setUploadMsg] = useState('');
+  const { stocks, theme, setThemeAnimated } = useApp();
+  const [pipeMsg, setPipeMsg] = useState(null);
+  const [uploadMsg, setUploadMsg] = useState(null);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef(null);
 
-  useEffect(() => {
-    setLoading(true);
-    fetchStocks().then(setStocks).catch(() => {}).finally(() => setLoading(false));
-  }, []);
+  const flash = (set, msg, ms = 7000) => { set(msg); setTimeout(() => set(null), ms); };
 
-  const handleRunPipeline = async () => {
-    setPipeMsg('Queuing…');
+  const runPipeline = async () => {
+    setPipeMsg({ msg: 'Queuing…', type: 'ok' });
     try {
       const r = await triggerPipeline();
-      setPipeMsg(`✓ ${r.status} — task ${r.task_id?.slice(0, 8)}…`);
-    } catch (e) {
-      setPipeMsg('✗ Failed to queue pipeline');
+      flash(setPipeMsg, { msg: `Queued — task ${r.task_id?.slice(0, 8)}…`, type: 'ok' });
+    } catch {
+      flash(setPipeMsg, { msg: 'Could not reach the API to queue the pipeline.', type: 'err' });
     }
-    setTimeout(() => setPipeMsg(''), 6000);
   };
 
-  const handleCsvUpload = async (e) => {
+  const uploadCsv = async e => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
-    setUploadMsg('Uploading…');
     const fd = new FormData();
     fd.append('file', file);
     try {
       const r = await uploadNGXCsv(fd);
-      setUploadMsg(`✓ ${r.message}`);
+      flash(setUploadMsg, { msg: r.message, type: 'ok' }, 10000);
     } catch (err) {
-      setUploadMsg(`✗ ${err?.response?.data?.detail || 'Upload failed'}`);
+      flash(setUploadMsg, { msg: err?.response?.data?.detail || 'Upload failed', type: 'err' }, 10000);
     }
     setUploading(false);
-    setTimeout(() => setUploadMsg(''), 8000);
+    e.target.value = '';
   };
 
-  const ngx    = stocks.filter(s => s.exchange === 'NGX');
-  const intl   = stocks.filter(s => s.exchange !== 'NGX');
+  const groups = [['International', stocks.filter(s => s.exchange !== 'NGX')], ['NGX — Lagos', stocks.filter(s => s.exchange === 'NGX')]];
 
   return (
-    <div className="space-y-10">
-      <div>
-        <h1 className="font-display text-3xl text-white/90">Settings</h1>
-        <p className="text-sm text-white/25 font-mono mt-1">Pipeline controls · data management · stock list</p>
-      </div>
+    <div>
+      <PageHeader index="05" sub="Pipeline controls · data · universe" title="Settings" />
 
       {/* Pipeline */}
-      <div>
-        <SectionHeading sub="Manually trigger the data fetch → train → forecast pipeline">
-          Pipeline
-        </SectionHeading>
-        <StatCard className="p-6">
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex-1 min-w-0">
-              <p className="text-sm text-white/50 font-mono mb-1">
-                The pipeline runs automatically every day via Celery Beat:
-              </p>
-              <div className="flex flex-wrap gap-2 mt-2">
-                {[['06:00 UTC', 'Fetch prices'],
-                  ['07:00 UTC', 'GARCH + ARIMA-GARCH'],
-                  ['08:00 UTC', 'LSTM-GNN'],
-                  ['09:00 UTC', 'Evaluate forecasts']].map(([t, l]) => (
-                  <span key={t} className="px-3 py-1 rounded-lg bg-white/5 border border-white/[0.07] text-xs font-mono text-white/40">
-                    <span className="text-[#00ff87]/60 mr-1">{t}</span>{l}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <button
-              onClick={handleRunPipeline}
-              className="px-5 py-2.5 rounded-xl bg-[#00ff87]/10 border border-[#00ff87]/20 text-[#00ff87] text-sm font-mono hover:bg-[#00ff87]/20 transition-all whitespace-nowrap"
-            >
-              ▶ Run Now
-            </button>
-          </div>
-          {pipeMsg && (
-            <div className="mt-4 px-4 py-2 bg-white/5 rounded-xl text-xs font-mono text-white/60 animate-fade-up">
-              {pipeMsg}
-            </div>
-          )}
-        </StatCard>
-      </div>
+      <SectionHeading index="05.1" eyebrow="Pipeline" title="Daily schedule" sub="Runs automatically via Celery Beat (times in UTC). You can also run it now."
+        right={<button type="button" className="btn" onClick={runPipeline}>Run now →</button>} />
+      <ol className="m-0 list-none border-t-2 border-ink p-0">
+        {SCHEDULE.map(([time, what, detail], i) => (
+          <li key={time} className="grid grid-cols-[2.5rem_4.5rem_1fr] items-baseline gap-3 border-b border-ink/15 py-4 sm:grid-cols-[3rem_6rem_18rem_1fr]">
+            <span className="mono text-xs text-ink/50">{pad2(i + 1)}.</span>
+            <span className="mono">{time}</span>
+            <span className="font-medium">{what}</span>
+            <span className="col-span-3 text-sm text-ink/60 sm:col-span-1">{detail}</span>
+          </li>
+        ))}
+      </ol>
+      {pipeMsg && <div className="mt-6"><StatusBanner message={pipeMsg.msg} type={pipeMsg.type} /></div>}
 
-      {/* NGX CSV Upload */}
-      <div>
-        <SectionHeading sub="Upload a CSV file for NGX stocks (date, ticker, open, high, low, close, volume)">
-          NGX Data Upload
-        </SectionHeading>
-        <StatCard className="p-6">
-          <div className="flex flex-wrap items-start gap-6">
-            <div className="flex-1 min-w-64">
-              <p className="text-sm text-white/40 font-mono mb-3">
-                Required CSV columns:
-              </p>
-              <code className="text-xs text-[#00ff87]/80 bg-[#00ff87]/5 rounded-lg px-4 py-2 block font-mono border border-[#00ff87]/10">
-                date, ticker, open, high, low, close, volume
-              </code>
-              <p className="text-xs text-white/20 font-mono mt-2">
-                Dates: YYYY-MM-DD. One row per ticker per day.
-              </p>
-            </div>
-            <div className="flex flex-col gap-2">
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".csv"
-                onChange={handleCsvUpload}
-                className="hidden"
-              />
-              <button
-                onClick={() => fileRef.current?.click()}
-                disabled={uploading}
-                className="px-5 py-2.5 rounded-xl bg-[#ff6b35]/10 border border-[#ff6b35]/20 text-[#ff6b35] text-sm font-mono hover:bg-[#ff6b35]/20 transition-all flex items-center gap-2 disabled:opacity-50"
-              >
-                {uploading ? <Spinner size={14} /> : '↑'}
-                Upload CSV
-              </button>
-            </div>
-          </div>
-          {uploadMsg && (
-            <div className="mt-4 px-4 py-2 bg-white/5 rounded-xl text-xs font-mono text-white/60 animate-fade-up">
-              {uploadMsg}
-            </div>
-          )}
-        </StatCard>
-      </div>
+      <hr className="divider" />
 
-      {/* Stock list */}
-      <div>
-        <SectionHeading sub={`${stocks.length} active stocks in the universe`}>Stock Universe</SectionHeading>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {[['International', intl, '#4da6ff'], ['NGX', ngx, '#ff6b35']].map(([label, list, color]) => (
-            <StatCard key={label} className="overflow-hidden">
-              <div className="px-5 py-3 border-b border-white/[0.07] flex items-center justify-between">
-                <span className="text-xs font-mono uppercase tracking-widest" style={{ color }}>
-                  {label}
-                </span>
-                <span className="text-xs font-mono text-white/20">{list.length} tickers</span>
-              </div>
-              {loading ? (
-                <div className="flex justify-center py-8"><Spinner /></div>
-              ) : (
-                <div className="divide-y divide-white/[0.04]">
-                  {list.map(s => (
-                    <div key={s.ticker} className="px-5 py-3 flex items-center justify-between hover:bg-white/[0.02]">
-                      <div>
-                        <span className="font-mono text-sm text-white/80">{s.ticker}</span>
-                        <span className="text-xs text-white/25 ml-2">{s.name}</span>
-                      </div>
-                      <Badge label={s.is_active ? 'active' : 'inactive'} color={s.is_active ? 'acid' : 'muted'} />
-                    </div>
-                  ))}
-                  {list.length === 0 && (
-                    <div className="px-5 py-4 text-xs text-white/20 font-mono">No stocks loaded</div>
-                  )}
-                </div>
-              )}
-            </StatCard>
-          ))}
+      {/* NGX upload */}
+      <SectionHeading index="05.2" eyebrow="Data" title="NGX CSV upload"
+        sub="For Nigerian stocks Yahoo Finance doesn't cover. One row per ticker per day; dates as YYYY-MM-DD." />
+      <Card className="flex flex-wrap items-center justify-between gap-6 p-6">
+        <code className="mono text-sm">date, ticker, open, high, low, close, volume</code>
+        <div>
+          <input ref={fileRef} type="file" accept=".csv" onChange={uploadCsv} className="hidden" />
+          <button type="button" className="btn btn-ghost" disabled={uploading} onClick={() => fileRef.current?.click()}>
+            {uploading ? <Spinner size={14} /> : '↑'} Upload CSV
+          </button>
         </div>
+      </Card>
+      {uploadMsg && <div className="mt-6"><StatusBanner message={uploadMsg.msg} type={uploadMsg.type} /></div>}
+
+      <hr className="divider" />
+
+      {/* Appearance */}
+      <SectionHeading index="05.3" eyebrow="Appearance" title="Theme" sub="Light cream & teal, or dark monochrome. Saved in this browser." />
+      <div className="flex gap-2">
+        {['light', 'dark'].map(t => (
+          <button key={t} type="button" className={`pill ${theme === t ? 'is-on' : ''}`} aria-pressed={theme === t}
+            onClick={e => setThemeAnimated(t, e.currentTarget)}>
+            {t}
+          </button>
+        ))}
+      </div>
+
+      <hr className="divider" />
+
+      {/* Universe */}
+      <SectionHeading index="05.4" eyebrow="Universe" title={`${stocks.length} stocks`} sub="Edit the list in backend/app/config.py and restart the API." />
+      <div className="grid grid-cols-1 gap-10 md:grid-cols-2">
+        {groups.map(([label, list]) => (
+          <div key={label}>
+            <div className="flex items-baseline justify-between border-b-2 border-ink pb-2">
+              <span className="label !text-ink">{label}</span>
+              <span className="label">{list.length} tickers</span>
+            </div>
+            {list.length === 0 && <p className="py-4 text-sm text-ink/55">None loaded.</p>}
+            {list.map(s => (
+              <div key={s.ticker} className="flex items-baseline justify-between gap-4 border-b border-ink/15 py-3">
+                <span><span className="mono font-medium">{s.ticker}</span><span className="ml-3 text-sm text-ink/60">{s.name}</span></span>
+                <span className={`label ${s.is_active ? '!text-gain' : ''}`}>{s.is_active ? 'Active' : 'Inactive'}</span>
+              </div>
+            ))}
+          </div>
+        ))}
       </div>
     </div>
   );

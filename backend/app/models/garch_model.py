@@ -19,6 +19,21 @@ log = logging.getLogger(__name__)
 ARTIFACTS_DIR = os.getenv("ARTIFACTS_DIR", "./artifacts")
 
 
+def price_path_with_band(last_price: float, mean_returns, daily_vols, z: float = 1.96):
+    """
+    Turn per-day log-return means and per-day volatilities into a price path
+    with a z-sigma band. Uncertainty accumulates: the h-step cumulative log
+    return has mean sum(mu_1..mu_h) and variance sum(sigma_1^2..sigma_h^2),
+    so the band widens with the horizon.
+    """
+    cum_mean = np.cumsum(np.asarray(mean_returns, dtype=float))
+    cum_sd = np.sqrt(np.cumsum(np.asarray(daily_vols, dtype=float) ** 2))
+    prices = last_price * np.exp(cum_mean)
+    lowers = last_price * np.exp(cum_mean - z * cum_sd)
+    uppers = last_price * np.exp(cum_mean + z * cum_sd)
+    return prices.tolist(), lowers.tolist(), uppers.tolist()
+
+
 class GARCHModel:
     """GARCH(1,1) with constant mean for volatility-based price forecasting."""
 
@@ -68,18 +83,7 @@ class GARCHModel:
         cond_vol = np.sqrt(cond_var) / 100               # back-scale from %
         mean_ret = self.result.params["mu"] / 100
 
-        prices, lowers, uppers = [], [], []
-        price = self.last_price
-        for i in range(horizon):
-            price_next = price * np.exp(mean_ret)
-            vol_i = float(cond_vol[i])
-            # 95% CI: ±1.96 σ on log-return applied to price
-            lower = price * np.exp(mean_ret - 1.96 * vol_i)
-            upper = price * np.exp(mean_ret + 1.96 * vol_i)
-            prices.append(float(price_next))
-            lowers.append(float(lower))
-            uppers.append(float(upper))
-            price = price_next
+        prices, lowers, uppers = price_path_with_band(self.last_price, np.full(horizon, mean_ret), cond_vol)
 
         last_date = self.log_returns.index[-1]
         if isinstance(last_date, str):

@@ -1,102 +1,59 @@
-// import { BrowserRouter, Routes, Route } from 'react-router-dom';
-// // import Sidebar from '../../frontends/src/components/Sidebar';
-// import Topnav from '../../frontends/src/components/Topnav';
-// import Dashboard from '../../frontends/src/pages/Dashboard';
-// // import ForecastsPage from '../../frontends/src/pages/ForecastsPage';
-// // import ComparePage from '../../frontends/src/pages/ComparePage';
-// // import MetricsPage from '../../frontends/src/pages/MetricsPage';
-// // import SettingsPage from '../../frontends/src/pages/SettingsPage';
-
-// export default function App() {
-//   return (
-//     <BrowserRouter>
-//       {/* Full-height shell */}
-//       <div className="min-h-screen flex" style={{
-//         background: 'var(--bg)',
-//         backgroundImage: 'linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px)',
-//         backgroundSize: '48px 48px',
-//       }}>
-//         <Topnav />
-
-//         {/* Main content */}
-//         <main className="flex-1 ml-[68px] min-h-screen">
-//           {/* Top bar */}
-//           <div className="sticky top-0 z-40 h-14 border-b border-white/[0.06] bg-[#07070f]/80 backdrop-blur-xl flex items-center px-8 justify-between">
-//             <div className="flex items-center gap-2">
-//               <span className="text-[10px] font-mono text-white/20 uppercase tracking-[0.2em]">FinForecast</span>
-//               <span className="text-white/10 text-xs">·</span>
-//               <span className="text-[10px] font-mono text-white/15">v1.0</span>
-//             </div>
-//             <div className="flex items-center gap-3">
-//               <span className="text-[10px] font-mono text-white/15">
-//                 GARCH · ARIMA-GARCH · LSTM-GNN
-//               </span>
-//               <span className="flex items-center gap-1.5 text-[10px] font-mono text-[#00ff87]/50">
-//                 <span className="w-1.5 h-1.5 rounded-full bg-[#00ff87] animate-pulse-slow" />
-//                 LIVE
-//               </span>
-//             </div>
-//           </div>
-
-//           {/* Page content */}
-//           <div className="px-8 py-8 max-w-6xl mx-auto">
-//             <Routes>
-//               <Route path="/"          element={<Dashboard />} />
-//               {/* <Route path="/forecasts" element={<ForecastsPage />} /> */}
-//               {/* <Route path="/compare"   element={<ComparePage />} />
-//               <Route path="/metrics"   element={<MetricsPage />} />
-//               <Route path="/settings"  element={<SettingsPage />} /> */}
-//             </Routes>
-//           </div>
-//         </main>
-//       </div>
-//     </BrowserRouter>
-//   );
-// }
-
-
-
-
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import AppProvider from './context/AppProvider';
 import Topnav from './components/Topnav';
+import { PAGES } from './theme';
 import Dashboard from './pages/Dashboard';
 import ForecastsPage from './pages/ForecastsPage';
 import ComparePage from './pages/ComparePage';
 import MetricsPage from './pages/MetricsPage';
 import SettingsPage from './pages/SettingsPage';
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  return null;
+}
+
+function Footer() {
+  return (
+    <footer className="mt-32 border-t-2 border-ink">
+      <div className="mx-auto max-w-[1320px] px-4 py-14 sm:px-8">
+        <div className="grid gap-10 md:grid-cols-[1fr_auto_auto]">
+          <p className="max-w-sm text-sm text-ink/70">
+            Forecasts are statistical estimates, not investment advice. Run <span className="mono">python backtest.py</span> to
+            check whether a model beats a "no change" guess before trusting it.
+          </p>
+          <ul className="m-0 list-none p-0">
+            {PAGES.map(p => <li key={p.to}><Link to={p.to} className="link-u text-sm">{p.label}</Link></li>)}
+          </ul>
+          <ul className="m-0 list-none p-0 text-sm text-ink/70">
+            <li>GARCH(1,1)</li><li>ARIMA-GARCH</li><li>GNN-Transformer</li>
+          </ul>
+        </div>
+        <p className="display-xl mt-16 select-none leading-none text-ink/10" style={{ fontSize: 'min(13.5rem, 15vw)' }} aria-hidden>FinForecast</p>
+      </div>
+    </footer>
+  );
+}
+
 export default function App() {
   return (
-    <BrowserRouter>
-      <div style={{ minHeight: '100vh', background: 'var(--black)' }}>
+    <AppProvider>
+      <BrowserRouter>
+        <ScrollToTop />
         <Topnav />
-
-        {/* Subtle full-page purple ambient — very faint, like Clyde's dark gradient */}
-        <div style={{
-          position: 'fixed', top: 0, right: 0,
-          width: '50vw', height: '100vh',
-          background: `radial-gradient(ellipse 60% 50% at 80% 20%,
-            rgba(179,71,234,0.05) 0%,
-            transparent 70%)`,
-          pointerEvents: 'none',
-          zIndex: 0,
-        }} />
-
-        <main style={{
-          position: 'relative', zIndex: 1,
-          maxWidth: 1200,
-          margin: '0 auto',
-          padding: '48px 48px 96px',
-        }}>
+        <main className="mx-auto max-w-[1320px] px-4 pb-8 pt-10 sm:px-8">
           <Routes>
-            <Route path="/"          element={<Dashboard />}    />
+            <Route path="/"          element={<Dashboard />} />
             <Route path="/forecasts" element={<ForecastsPage />} />
-            <Route path="/compare"   element={<ComparePage />}   />
-            <Route path="/metrics"   element={<MetricsPage />}   />
-            <Route path="/settings"  element={<SettingsPage />}  />
+            <Route path="/compare"   element={<ComparePage />} />
+            <Route path="/metrics"   element={<MetricsPage />} />
+            <Route path="/settings"  element={<SettingsPage />} />
           </Routes>
         </main>
-      </div>
-    </BrowserRouter>
+        <Footer />
+      </BrowserRouter>
+    </AppProvider>
   );
 }

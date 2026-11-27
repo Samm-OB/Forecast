@@ -1,78 +1,71 @@
-import { StatCard, MODEL_COLORS } from './UI';
+import { format, parseISO } from 'date-fns';
+import { useApp } from '../context/appContext';
+import { MODELS, MODEL_LABELS, formatPct, pad2 } from '../theme';
+import { Card } from './UI';
 
-const MODEL_LABELS = {
-  garch:       'GARCH',
-  arima_garch: 'ARIMA-GARCH',
-  lstm_gnn:    'LSTM-GNN',
-};
-
+/** Day-by-day forecast for every model: price, change vs last close, 95% band. */
 export default function ForecastTable({ forecasts, lastClose }) {
-  const models = Object.keys(forecasts || {});
+  const { palette } = useApp();
+  const models = MODELS.filter(m => forecasts?.[m]?.length);
   if (!models.length) return null;
 
-  // Build rows indexed by target_date
-  const dateMap = {};
-  models.forEach(m => {
-    (forecasts[m] || []).forEach(p => {
-      if (!dateMap[p.target_date]) dateMap[p.target_date] = {};
-      dateMap[p.target_date][m] = p;
-    });
-  });
-
-  const dates = Object.keys(dateMap).sort();
+  const byDate = {};
+  models.forEach(m => forecasts[m].forEach(p => { (byDate[p.target_date] ??= {})[m] = p; }));
+  const dates = Object.keys(byDate).sort();
 
   return (
-    <StatCard className="overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs font-mono">
-          <thead>
-            <tr className="border-b border-white/[0.07]">
-              <th className="px-5 py-3 text-left text-white/20 uppercase tracking-widest font-semibold">Date</th>
-              {models.map(m => (
-                <th key={m} className="px-4 py-3 text-right" style={{ color: MODEL_COLORS[m] + 'bb' }}>
-                  {MODEL_LABELS[m]}
-                </th>
-              ))}
-              {models.includes('garch') && (
-                <th className="px-4 py-3 text-right text-white/20 uppercase tracking-widest font-semibold">Volatility</th>
+    <Card className="overflow-x-auto">
+      <table className="table min-w-[720px]">
+        <thead>
+          <tr>
+            <th style={{ width: 56 }}>Day</th>
+            <th>Date</th>
+            {models.map(m => (
+              <th key={m} className="!text-right">
+                <span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ background: palette.models[m] }} />
+                {MODEL_LABELS[m]}
+              </th>
+            ))}
+            {forecasts.garch && <th className="!text-right">GARCH vol / day</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {dates.map((d, i) => (
+            <tr key={d}>
+              <td className="mono text-ink/50">{pad2(i + 1)}</td>
+              <td className="mono">{format(parseISO(d), 'EEE d MMM')}</td>
+              {models.map(m => {
+                const p = byDate[d][m];
+                const pred = p?.predicted_close != null ? parseFloat(p.predicted_close) : null;
+                const change = pred != null && lastClose ? (pred - lastClose) / lastClose * 100 : null;
+                return (
+                  <td key={m} className="num">
+                    {pred == null ? <span className="text-ink/30">—</span> : (
+                      <div className="flex flex-col items-end leading-tight">
+                        <span>
+                          {pred.toFixed(2)}{' '}
+                          <span className={change >= 0 ? 'text-gain' : 'text-accent'}>{formatPct(change, 1)}</span>
+                        </span>
+                        {p.lower_bound != null && (
+                          <span className="text-[11px] text-ink/45">
+                            {parseFloat(p.lower_bound).toFixed(2)} – {parseFloat(p.upper_bound).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                );
+              })}
+              {forecasts.garch && (
+                <td className="num text-ink/60">
+                  {byDate[d].garch?.predicted_volatility != null
+                    ? `${(parseFloat(byDate[d].garch.predicted_volatility) * 100).toFixed(2)}%` : '—'}
+                </td>
               )}
             </tr>
-          </thead>
-          <tbody>
-            {dates.map((d, i) => (
-              <tr key={d} className={`border-b border-white/[0.04] hover:bg-white/[0.02] transition-colors`}>
-                <td className="px-5 py-2.5 text-white/50">{d}</td>
-                {models.map(m => {
-                  const p = dateMap[d]?.[m];
-                  const pred = p?.predicted_close ? parseFloat(p.predicted_close) : null;
-                  const change = pred && lastClose ? ((pred - lastClose) / lastClose) * 100 : null;
-                  return (
-                    <td key={m} className="px-4 py-2.5 text-right">
-                      {pred != null ? (
-                        <span className="flex flex-col items-end gap-0.5">
-                          <span style={{ color: MODEL_COLORS[m] }}>{pred.toFixed(2)}</span>
-                          {change != null && (
-                            <span className={`text-[9px] ${change >= 0 ? 'text-[#00ff87]/60' : 'text-[#ff6b35]/60'}`}>
-                              {change >= 0 ? '+' : ''}{change.toFixed(1)}%
-                            </span>
-                          )}
-                        </span>
-                      ) : <span className="text-white/15">—</span>}
-                    </td>
-                  );
-                })}
-                {models.includes('garch') && (
-                  <td className="px-4 py-2.5 text-right text-white/30">
-                    {dateMap[d]?.garch?.predicted_volatility
-                      ? (parseFloat(dateMap[d].garch.predicted_volatility) * 100).toFixed(3) + '%'
-                      : '—'}
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </StatCard>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   );
 }

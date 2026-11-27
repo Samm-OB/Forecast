@@ -77,7 +77,7 @@ def get_forecast_history(
 @router.post("/trigger", response_model=TaskResponse)
 def trigger_pipeline(db: Session = Depends(get_db)):
     """Manually trigger the full data fetch + train + predict pipeline."""
-    from app.tasks.scheduled_tasks import task_trigger_all
+    from tasks.scheduled_tasks import task_trigger_all
     task = task_trigger_all.delay()
     return TaskResponse(task_id=task.id, status="queued", message="Full pipeline triggered.")
 
@@ -85,7 +85,7 @@ def trigger_pipeline(db: Session = Depends(get_db)):
 @router.post("/upload-ngx-csv", response_model=TaskResponse)
 async def upload_ngx_csv(file: UploadFile = File(...), db: Session = Depends(get_db)):
     """Upload a CSV file with NGX price data."""
-    from app.services.data_fetcher import ingest_ngx_csv
+    from services.data_fetcher import ingest_ngx_csv
 
     content = await file.read()
     try:

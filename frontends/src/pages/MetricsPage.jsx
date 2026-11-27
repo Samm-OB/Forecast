@@ -1,148 +1,100 @@
-// forecasting\frontends\src\pages\MetricsPage.jsx
-import { useState, useEffect } from 'react';
-import { fetchMetricsSummary, fetchMetrics, fetchStocks } from '../services/Api';
+import { useEffect, useState } from 'react';
+import { fetchMetricsSummary, fetchMetrics } from '../services/Api';
+import useFetch from '../hooks/useFetch';
+import { useApp } from '../context/appContext';
+import { MODELS } from '../theme';
 import MetricsChart from '../components/MetricsChart';
 import StockSelector from '../components/StockSelector';
-import { StatCard, Spinner, EmptyState, SectionHeading, ModelTag, MODEL_COLORS } from '../components/UI';
+import { Card, EmptyState, Loading, ModelPill, PageHeader, SectionHeading } from '../components/UI';
+
+const NONE = [];
+const loadDetail = t => fetchMetrics(t).then(d => d.metrics || []);
+
+/** Shade a MAPE cell: darker ink = bigger error (works in both themes). */
+const cellStyle = (v, max) => ({ background: `rgb(var(--ink) / ${0.04 + 0.32 * Math.min(1, v / max)})` });
 
 export default function MetricsPage() {
-  const [stocks,  setStocks]  = useState([]);
-  const [ticker,  setTicker]  = useState('AAPL');
+  const { ticker } = useApp();
   const [summary, setSummary] = useState([]);
-  const [detail,  setDetail]  = useState([]);
-  const [loading, setLoading] = useState(false);
+  useEffect(() => { fetchMetricsSummary().then(setSummary).catch(() => {}); }, []);
+  const { data: detail, loading } = useFetch(ticker, loadDetail, NONE);
 
-  useEffect(() => {
-    fetchStocks().then(setStocks).catch(() => {});
-    fetchMetricsSummary().then(setSummary).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (!ticker) return;
-    setLoading(true);
-    fetchMetrics(ticker)
-      .then(d => setDetail(d.metrics || []))
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [ticker]);
-
-  // Per-horizon data: for each model, average MAPE at each horizon
-  const horizonData = {};
+  // Average MAPE per (model, horizon) across all evaluation dates.
+  const grid = {};
   detail.forEach(m => {
-    if (m.horizon == null) return;
-    if (!horizonData[m.model_type]) horizonData[m.model_type] = {};
-    if (!horizonData[m.model_type][m.horizon]) {
-      horizonData[m.model_type][m.horizon] = { sum: 0, count: 0 };
-    }
-    horizonData[m.model_type][m.horizon].sum   += parseFloat(m.mape || 0);
-    horizonData[m.model_type][m.horizon].count += 1;
+    if (m.horizon == null || m.mape == null) return;
+    const cell = ((grid[m.model_type] ??= {})[m.horizon] ??= { sum: 0, n: 0 });
+    cell.sum += parseFloat(m.mape); cell.n += 1;
   });
-
-  const horizons = Array.from(new Set(detail.map(m => m.horizon).filter(Boolean))).sort((a, b) => a - b);
+  const horizons = [...new Set(detail.map(m => m.horizon).filter(Boolean))].sort((a, b) => a - b);
+  const maxMape = Math.max(1, ...Object.values(grid).flatMap(h => Object.values(h).map(c => c.sum / c.n)));
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl text-white/90">Metrics</h1>
-          <p className="text-sm text-white/25 font-mono mt-1">MAE · RMSE · MAPE across all models and stocks</p>
-        </div>
-        <StockSelector stocks={stocks} selected={ticker} onChange={setTicker} />
-      </div>
+    <div>
+      <PageHeader index="04" sub="MAE · RMSE · MAPE across models and stocks" title="Metrics" right={<StockSelector />} />
 
-      {/* All-stocks summary bar charts */}
-      <div>
-        <SectionHeading sub="Average error across all stocks">Global Performance Summary</SectionHeading>
-        {summary.length === 0 ? (
-          <EmptyState message="No metrics yet. Metrics are computed after forecast target dates pass." />
-        ) : (
-          <MetricsChart summary={summary} />
-        )}
-      </div>
+      <SectionHeading index="04.1" eyebrow="All stocks" title="Global summary" sub="Average error per model across the whole universe." />
+      {summary.length === 0
+        ? <EmptyState message="No metrics yet. They are computed daily once forecast target dates pass." />
+        : <MetricsChart summary={summary} />}
 
-      {/* Per-stock detail */}
-      {loading ? (
-        <div className="flex justify-center py-12"><Spinner size={28} /></div>
-      ) : detail.length > 0 ? (
-        <div>
-          <SectionHeading sub={`${ticker} — metrics per model per horizon`}>Stock Detail</SectionHeading>
+      <hr className="divider" />
 
-          {/* Horizon MAPE grid */}
-          <StatCard className="overflow-hidden mb-4">
-            <div className="px-5 py-3 border-b border-white/[0.07]">
-              <span className="text-xs font-mono text-white/25 uppercase tracking-widest">
-                MAPE (%) by forecast horizon (days ahead)
-              </span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs font-mono">
-                <thead>
-                  <tr className="border-b border-white/[0.07]">
-                    <th className="px-5 py-3 text-left text-white/20 uppercase tracking-widest">Model</th>
-                    {horizons.map(h => (
-                      <th key={h} className="px-3 py-3 text-center text-white/20">+{h}d</th>
-                    ))}
+      <SectionHeading index="04.2" eyebrow={ticker} title="Error by horizon"
+        sub="MAPE (%) for forecasts N trading days ahead. Errors should grow with the horizon; darker = larger error." />
+      {loading ? <Loading /> : horizons.length === 0 ? (
+        <p className="border-t border-ink/20 pt-4 text-sm text-ink/60">No per-horizon metrics for {ticker} yet.</p>
+      ) : (
+        <>
+          <Card className="mb-10 overflow-x-auto">
+            <table className="table min-w-[720px]">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  {horizons.map(h => <th key={h} className="!text-center">+{h}d</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {MODELS.map(m => (
+                  <tr key={m}>
+                    <td><ModelPill model={m} /></td>
+                    {horizons.map(h => {
+                      const c = grid[m]?.[h];
+                      const v = c ? c.sum / c.n : null;
+                      return (
+                        <td key={h} className="mono text-center text-xs" style={v != null ? cellStyle(v, maxMape) : undefined}>
+                          {v != null ? v.toFixed(2) : <span className="text-ink/30">—</span>}
+                        </td>
+                      );
+                    })}
                   </tr>
-                </thead>
-                <tbody>
-                  {['garch', 'arima_garch', 'lstm_gnn'].map(m => (
-                    <tr key={m} className="border-b border-white/[0.04] hover:bg-white/[0.02]">
-                      <td className="px-5 py-3"><ModelTag model={m} /></td>
-                      {horizons.map(h => {
-                        const bucket = horizonData[m]?.[h];
-                        const val = bucket ? bucket.sum / bucket.count : null;
-                        return (
-                          <td key={h} className="px-3 py-3 text-center">
-                            {val != null ? (
-                              <span style={{
-                                color: val < 2 ? '#00ff87' : val < 5 ? '#4da6ff' : val < 10 ? '#ffcc44' : '#ff6b35'
-                              }}>
-                                {val.toFixed(2)}%
-                              </span>
-                            ) : (
-                              <span className="text-white/15">—</span>
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </StatCard>
+                ))}
+              </tbody>
+            </table>
+          </Card>
 
-          {/* Summary per model */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {['garch', 'arima_garch', 'lstm_gnn'].map(m => {
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
+            {MODELS.map(m => {
               const rows = detail.filter(d => d.model_type === m);
               if (!rows.length) return null;
-              const avgMae  = rows.reduce((s, r) => s + parseFloat(r.mae  || 0), 0) / rows.length;
-              const avgRmse = rows.reduce((s, r) => s + parseFloat(r.rmse || 0), 0) / rows.length;
-              const avgMape = rows.reduce((s, r) => s + parseFloat(r.mape || 0), 0) / rows.length;
+              const avg = k => rows.reduce((s, r) => s + parseFloat(r[k] || 0), 0) / rows.length;
               return (
-                <StatCard key={m} className="p-5">
-                  <div className="flex items-center justify-between mb-4">
-                    <ModelTag model={m} />
-                    <span className="text-[10px] font-mono text-white/20">{rows.length} evals</span>
+                <div key={m} className="border-t-2 border-ink pt-5">
+                  <div className="mb-5 flex items-center justify-between">
+                    <ModelPill model={m} />
+                    <span className="label">{rows.length} rows</span>
                   </div>
-                  <div className="space-y-2">
-                    {[['MAE', avgMae], ['RMSE', avgRmse], ['MAPE', avgMape]].map(([k, v]) => (
-                      <div key={k} className="flex justify-between items-center">
-                        <span className="text-[10px] font-mono text-white/25 uppercase tracking-widest">{k}</span>
-                        <span className="font-mono text-sm" style={{ color: MODEL_COLORS[m] }}>
-                          {v.toFixed(4)}{k === 'MAPE' ? '%' : ''}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </StatCard>
+                  {[['MAE', avg('mae').toFixed(3)], ['RMSE', avg('rmse').toFixed(3)], ['MAPE', `${avg('mape').toFixed(2)}%`]].map(([k, v]) => (
+                    <div key={k} className="flex items-baseline justify-between border-b border-ink/10 py-2">
+                      <span className="label">{k}</span><span className="mono">{v}</span>
+                    </div>
+                  ))}
+                </div>
               );
             })}
           </div>
-        </div>
-      ) : null}
+        </>
+      )}
     </div>
   );
 }

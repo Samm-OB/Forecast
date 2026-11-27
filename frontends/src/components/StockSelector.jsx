@@ -1,86 +1,56 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useApp } from '../context/appContext';
+import { pad2 } from '../theme';
 
-export default function StockSelector({ stocks, selected, onChange }) {
+/** Compact picker for the shared ticker: a pill that opens a numbered, searchable list. */
+export default function StockSelector() {
+  const { stocks, ticker, setTicker, stock } = useApp();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const ref = useRef(null);
 
   useEffect(() => {
-    const handler = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    const onDown = e => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const onKey  = e => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, []);
 
-  const filtered = stocks.filter(s =>
-    s.ticker.toLowerCase().includes(search.toLowerCase()) ||
-    (s.name || '').toLowerCase().includes(search.toLowerCase())
-  );
-
-  const selectedStock = stocks.find(s => s.ticker === selected);
+  const q = search.toLowerCase();
+  const filtered = stocks.filter(s => s.ticker.toLowerCase().includes(q) || (s.name || '').toLowerCase().includes(q));
 
   return (
     <div ref={ref} className="relative">
-      <button
-        onClick={() => setOpen(o => !o)}
-        className="flex items-center gap-3 px-4 py-2.5 bg-[#0d0d1a] border border-white/[0.07] rounded-xl hover:border-white/20 transition-all min-w-[200px] group"
-      >
-        <span className="flex-1 text-left">
-          {selectedStock ? (
-            <span className="flex items-center gap-2">
-              <ExchangeBadge exchange={selectedStock.exchange} />
-              <span className="font-mono text-sm text-white/90">{selectedStock.ticker}</span>
-              <span className="text-xs text-white/30 truncate max-w-[100px]">{selectedStock.name}</span>
-            </span>
-          ) : (
-            <span className="text-white/30 text-sm font-mono">Select stock…</span>
-          )}
-        </span>
-        <span className={`text-white/20 text-xs transition-transform duration-200 ${open ? 'rotate-180' : ''}`}>▼</span>
+      <button type="button" onClick={() => setOpen(o => !o)} className="pill" aria-haspopup="listbox" aria-expanded={open}>
+        <span className="text-ink/50">{stock?.exchange ?? '—'}</span>
+        <span className="mono">{ticker}</span>
+        <span aria-hidden className={`transition-transform ${open ? 'rotate-180' : ''}`}>↓</span>
       </button>
 
       {open && (
-        <div className="absolute top-full mt-2 left-0 w-72 bg-[#0d0d1a] border border-white/[0.07] rounded-xl shadow-2xl z-50 overflow-hidden animate-fade-up">
-          <div className="p-2 border-b border-white/[0.07]">
-            <input
-              autoFocus
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search ticker or name…"
-              className="w-full bg-transparent text-sm font-mono text-white/70 placeholder-white/20 outline-none px-2 py-1"
-            />
-          </div>
-          <div className="max-h-64 overflow-y-auto py-1">
-            {filtered.length === 0 ? (
-              <div className="px-4 py-3 text-white/20 text-xs font-mono text-center">No results</div>
-            ) : (
-              filtered.map(s => (
-                <button
-                  key={s.ticker}
-                  onClick={() => { onChange(s.ticker); setOpen(false); setSearch(''); }}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 hover:bg-white/5 transition-colors text-left
-                    ${s.ticker === selected ? 'bg-[#00ff87]/5 text-[#00ff87]' : 'text-white/60'}`}
-                >
-                  <ExchangeBadge exchange={s.exchange} />
-                  <div className="flex-1 min-w-0">
-                    <div className="font-mono text-sm">{s.ticker}</div>
-                    <div className="text-xs text-white/25 truncate">{s.name}</div>
-                  </div>
-                  {s.ticker === selected && <span className="text-[#00ff87] text-xs">✓</span>}
+        <div className="card fade-up absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden shadow-xl" style={{ animationDuration: '0.25s' }}>
+          <input
+            autoFocus value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search ticker or name…"
+            className="w-full border-b border-ink/15 bg-transparent px-4 py-3 text-sm text-ink outline-none placeholder:text-ink/40"
+          />
+          <ul role="listbox" className="m-0 max-h-72 list-none overflow-y-auto p-0">
+            {filtered.length === 0 && <li className="px-4 py-4 text-center text-xs text-ink/50">No results</li>}
+            {filtered.map(s => (
+              <li key={s.ticker} role="option" aria-selected={s.ticker === ticker}>
+                <button type="button" onClick={() => { setTicker(s.ticker); setOpen(false); setSearch(''); }}
+                  className={`flex w-full items-baseline gap-3 px-4 py-2.5 text-left hover:bg-ink/5 ${s.ticker === ticker ? 'bg-ink/[0.07]' : ''}`}>
+                  <span className="mono text-xs text-ink/45">{pad2(stocks.indexOf(s) + 1)}.</span>
+                  <span className="mono text-sm font-medium">{s.ticker}</span>
+                  <span className="truncate text-xs text-ink/55">{s.name}</span>
+                  {s.ticker === ticker && <span className="ml-auto text-xs">●</span>}
                 </button>
-              ))
-            )}
-          </div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
-  );
-}
-
-function ExchangeBadge({ exchange }) {
-  const color = exchange === 'NGX' ? 'text-[#ff6b35] bg-[#ff6b35]/10' : 'text-[#4da6ff] bg-[#4da6ff]/10';
-  return (
-    <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded font-semibold tracking-wider ${color}`}>
-      {exchange || '?'}
-    </span>
   );
 }

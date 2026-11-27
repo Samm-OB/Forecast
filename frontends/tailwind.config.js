@@ -1,22 +1,23 @@
 /** @type {import('tailwindcss').Config} */
-module.exports = {
-  content: ["./src/**/*.{js,jsx,ts,tsx}"],
+// Colours are CSS variables holding "R G B" triplets (see src/index.css), so
+// utilities like `text-ink/50` or `border-ink/10` follow the active theme.
+const rgbVar = name => `rgb(var(${name}) / <alpha-value>)`;
+
+export default {
+  content: ['./index.html', './src/**/*.{js,jsx,ts,tsx}'],
   theme: {
     extend: {
+      colors: {
+        paper:  rgbVar('--paper'),
+        panel:  rgbVar('--panel'),
+        ink:    rgbVar('--ink'),
+        accent: rgbVar('--accent'),
+        gain:   rgbVar('--gain'),
+      },
       fontFamily: {
-        sans: ['DM Sans', 'sans-serif'],
-        display: ['DM Serif Display', 'serif'],
-        mono: ['JetBrains Mono', 'monospace'],
-      },
-      animation: {
-        'pulse-slow': 'pulse 3s infinite',
-        'fade-up': 'fade-up 0.6s ease-out',
-      },
-      keyframes: {
-        'fade-up': {
-          '0%': { opacity: '0', transform: 'translateY(10px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
-        },
+        sans:    ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Anton', 'Impact', 'sans-serif'],
+        mono:    ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
     },
   },

@@ -28,12 +28,18 @@ from sklearn.preprocessing import StandardScaler
 
 import tensorflow as tf
 from tensorflow.keras import layers, Model
-import tensorflow_probability as tfp
 
 log = logging.getLogger(__name__)
 ARTIFACTS_DIR = os.getenv("ARTIFACTS_DIR", "./artifacts")
 
-# Enable mixed precision if GPU available
+_HALF_LOG_2PI = 0.5 * float(np.log(2.0 * np.pi))
+
+
+def _normal_nll(y, mean, std):
+    """Mean negative log-likelihood of y under Normal(mean, std).
+    Written out so we don't need tensorflow_probability."""
+    z = (y - mean) / std
+    return tf.reduce_mean(_HALF_LOG_2PI + tf.math.log(std) + 0.5 * tf.square(z))
 
 
 # ── Feature engineering ────────────────────────────────────────────────────────
@@ -178,6 +184,7 @@ class AddPositionalEncoding(layers.Layer):
 class TransformerBlock(layers.Layer):
     def __init__(self, embed_dim, num_heads, ff_dim, dropout_rate=0.1, **kwargs):
         super().__init__(**kwargs)
+        self.embed_dim, self.num_heads, self.ff_dim, self.dropout_rate = embed_dim, num_heads, ff_dim, dropout_rate
         self.att = layers.MultiHeadAttention(num_heads=num_heads, key_dim=embed_dim)
         self.ffn = tf.keras.Sequential([
             layers.Dense(ff_dim, activation='relu'),
@@ -195,6 +202,12 @@ class TransformerBlock(layers.Layer):
         ffn_output = self.ffn(out1)
         ffn_output = self.dropout2(ffn_output, training=training)
         return self.layernorm2(out1 + ffn_output)
+
+    def get_config(self):
+        config = super().get_config()
+        config.update({"embed_dim": self.embed_dim, "num_heads": self.num_heads,
+                       "ff_dim": self.ff_dim, "dropout_rate": self.dropout_rate})
+        return config
 
 
 # ── Model Builder (distributional, no adjacency input) ─────────────────────────
@@ -441,7 +454,7 @@ class LSTMGNNModel:
                 y_price_batch = tf.cast(y_price_batch, tf.float32)
                 y_vol_batch = tf.cast(y_vol_batch, tf.float32)
 
-                nll = -tf.reduce_mean(tfp.distributions.Normal(loc=price_mean, scale=price_std).log_prob(y_price_batch))
+                nll = _normal_nll(y_price_batch, price_mean, price_std)
                 vol_mse = tf.reduce_mean(tf.square(vol_pred - y_vol_batch))
                 total_loss = nll + 0.1 * vol_mse
 
@@ -459,7 +472,7 @@ class LSTMGNNModel:
             y_price_batch = tf.cast(y_price_batch, tf.float32)
             y_vol_batch = tf.cast(y_vol_batch, tf.float32)
 
-            nll = -tf.reduce_mean(tfp.distributions.Normal(loc=price_mean, scale=price_std).log_prob(y_price_batch))
+            nll = _normal_nll(y_price_batch, price_mean, price_std)
             vol_mse = tf.reduce_mean(tf.square(vol_pred - y_vol_batch))
             total_loss = nll + 0.1 * vol_mse
             return total_loss, nll, vol_mse
@@ -570,33 +583,36 @@ class LSTMGNNModel:
 
     # ── Persistence ─────────────────────────────────────────────────────────────
 
+    # Only the WEIGHTS are saved. Full-model .keras files can't be reloaded
+    # because Keras 3 cannot infer the output shapes of the Lambda layers;
+    # instead load() rebuilds the same architecture from the saved metadata
+    # and loads the weights into it.
+    WEIGHTS_FILE = "lstm_gnn.weights.h5"
+    META_FILE = "lstm_gnn_meta.pkl"
+
     def save(self) -> None:
         os.makedirs(ARTIFACTS_DIR, exist_ok=True)
-        model_path = os.path.join(ARTIFACTS_DIR, "lstm_gnn_keras.keras")
-        meta_path = os.path.join(ARTIFACTS_DIR, "lstm_gnn_meta.pkl")
-
         if self.keras_model:
-            self.keras_model.save(model_path)
-
-        with open(meta_path, "wb") as f:
+            self.keras_model.save_weights(os.path.join(ARTIFACTS_DIR, self.WEIGHTS_FILE))
+        with open(os.path.join(ARTIFACTS_DIR, self.META_FILE), "wb") as f:
             pickle.dump({
                 "tickers": self.tickers,
                 "scaler": self.scaler,
                 "seq_len": self.seq_len,
                 "forecast_horizon": self.forecast_horizon,
+                "num_features": len(FEATURE_COLS),
                 "gat_units": self.gat_units,
                 "transformer_embed_dim": self.transformer_embed_dim,
                 "num_heads": self.num_heads,
                 "ff_dim": self.ff_dim,
                 "dropout_rate": self.dropout_rate,
+                "last_common_date": getattr(self, "last_common_date", None),
             }, f)
 
     def load(self) -> bool:
-        import tensorflow as tf
-        model_path = os.path.join(ARTIFACTS_DIR, "lstm_gnn_keras.keras")
-        meta_path = os.path.join(ARTIFACTS_DIR, "lstm_gnn_meta.pkl")
-
-        if not (os.path.exists(model_path) and os.path.exists(meta_path)):
+        weights_path = os.path.join(ARTIFACTS_DIR, self.WEIGHTS_FILE)
+        meta_path = os.path.join(ARTIFACTS_DIR, self.META_FILE)
+        if not (os.path.exists(weights_path) and os.path.exists(meta_path)):
             return False
 
         with open(meta_path, "rb") as f:
@@ -611,13 +627,18 @@ class LSTMGNNModel:
         self.num_heads = meta["num_heads"]
         self.ff_dim = meta["ff_dim"]
         self.dropout_rate = meta["dropout_rate"]
+        self.last_common_date = meta.get("last_common_date")
 
-        self.keras_model = tf.keras.models.load_model(
-            model_path,
-            custom_objects={
-                'GraphAttention': GraphAttention,
-                'AddPositionalEncoding': AddPositionalEncoding,
-                'TransformerBlock': TransformerBlock,
-            }
+        self.keras_model = _build_modern_model(
+            num_nodes=len(self.tickers),
+            seq_len=self.seq_len,
+            num_features=meta.get("num_features", len(FEATURE_COLS)),
+            gat_units=self.gat_units,
+            transformer_embed_dim=self.transformer_embed_dim,
+            num_heads=self.num_heads,
+            ff_dim=self.ff_dim,
+            dropout_rate=self.dropout_rate,
+            forecast_horizon=self.forecast_horizon,
         )
+        self.keras_model.load_weights(weights_path)
         return True

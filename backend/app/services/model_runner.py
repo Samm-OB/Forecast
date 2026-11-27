@@ -147,6 +147,22 @@ def run_lstm_gnn(db: Session, epochs: int = 20) -> dict:
     return {t: "done" for t in forecasts}
 
 
+def _trading_horizons(db: Session, stock_id: int, model_type: str) -> dict:
+    """Map prediction id -> 1-based rank of its target_date within its forecast run."""
+    rows = (
+        db.query(Prediction.id, Prediction.forecast_date, Prediction.target_date)
+        .filter_by(stock_id=stock_id, model_type=model_type)
+        .order_by(Prediction.forecast_date, Prediction.target_date)
+        .all()
+    )
+    out, run, rank = {}, None, 0
+    for pid, fdate, _ in rows:
+        rank = rank + 1 if fdate == run else 1
+        run = fdate
+        out[pid] = rank
+    return out
+
+
 # ── Evaluate matured forecasts ─────────────────────────────────────────────────
 
 def evaluate_matured_forecasts(db: Session) -> dict:
@@ -178,7 +194,9 @@ def evaluate_matured_forecasts(db: Session) -> dict:
     db.commit()
     log.info("Filled actuals for %d predictions.", filled)
 
-    # 2. Compute metrics per (stock, model_type)
+    # 2. Compute metrics per (stock, model_type). Replace any rows already
+    #    written today so re-running the evaluation doesn't duplicate them.
+    db.query(ModelMetric).filter(ModelMetric.as_of_date == today).delete(synchronize_session=False)
     stocks = db.query(Stock).filter_by(is_active=True).all()
     for stock in stocks:
         for model_type in ("garch", "arima_garch", "lstm_gnn"):
@@ -192,15 +210,15 @@ def evaluate_matured_forecasts(db: Session) -> dict:
             if len(preds) < 3:
                 continue
 
-            y_true = [float(p.actual_close) for p in preds]
-            y_pred = [float(p.predicted_close) for p in preds]
+            # Horizon = position of the target among that run's trading-day
+            # targets (1 = first forecast day). Calendar-day differences are
+            # wrong here: targets skip weekends and the first target can fall
+            # on the run date itself.
+            horizon_of = _trading_horizons(db, stock.id, model_type)
 
             # Per-horizon metrics
             for horizon in range(1, settings.forecast_horizon + 1):
-                horizon_preds = [
-                    p for p in preds
-                    if (p.target_date - p.forecast_date).days == horizon
-                ]
+                horizon_preds = [p for p in preds if horizon_of.get(p.id) == horizon]
                 if len(horizon_preds) < 2:
                     continue
                 ht = [float(p.actual_close) for p in horizon_preds]

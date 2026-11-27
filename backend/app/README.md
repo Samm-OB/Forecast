@@ -102,7 +102,7 @@ Then open http://localhost:8000/api/pipeline/run to fetch prices and train/forec
 ```bash
 docker compose up postgres redis
 cd backend && python -m venv venv && venv/Scripts/activate && pip install -r requirements.txt
-cd app && cp ../../.env.example .env      # all settings have defaults; edit DATABASE_URL if needed
+cd app && cp ../../.env.example .env      # matches docker-compose: finuser/finpass on localhost:5433
 uvicorn main:app --reload --port 8000
 celery -A tasks.celery_app worker --loglevel=info -P solo   # second terminal
 ```
@@ -113,9 +113,16 @@ Set `VITE_API_URL` in `frontends/.env` if the API is not on localhost:8000.
 cd backend/app && python backtest.py [--lstm]
 ```
 
-### 3. View forecasts
+### Tests (offline, simulated data)
+```bash
+cd backend/app && python -m pytest tests -q
+```
+Checks that GARCH / ARIMA-GARCH forecast on a trading-day index and that the
+15-day 95% band actually covers ~95% of outcomes.
 
-Open http://localhost:3000 → Dashboard
+### View forecasts
+
+Open http://localhost:5173 → Dashboard (Vite dev server)
 
 ---
 
@@ -208,7 +215,8 @@ Restart the backend service after changes.
     ```python
     "schedule": crontab(hour=8, minute=0, day_of_week=1),  # Mondays only
     ```
-  - The saved `.keras` model is used for daily predictions between retraining runs.
+  - The model is saved to `artifacts/lstm_gnn.weights.h5` + `lstm_gnn_meta.pkl` and can be reloaded with `LSTMGNNModel(...).load()`;
+    the daily task currently always retrains.
 
 ---
 
@@ -237,7 +245,7 @@ Horizon MAPE grid in the Metrics page shows accuracy degradation over the 15-day
 | Scheduler     | Celery Beat (crontab)                         |
 | Database      | PostgreSQL 15 + SQLAlchemy 2 + Alembic        |
 | Statistical   | statsmodels (ARIMA) + arch (GARCH)            |
-| Deep Learning | TensorFlow 2.16 (LSTM-GNN)                    |
+| Deep Learning | TensorFlow / Keras 3 (graph-attention + Transformer) |
 | Data          | yfinance + pandas                             |
 | Frontend      | React 18 + TailwindCSS + Recharts + Axios     |
 | Deployment    | Docker Compose                                |

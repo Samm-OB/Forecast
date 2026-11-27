@@ -1,105 +1,87 @@
-import { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink } from 'react-router-dom';
+import { useApp } from '../context/appContext';
+import { PAGES, pad2 } from '../theme';
+import ThemeToggle from './ThemeToggle';
 
-export default function TopNav() {
+/** "03 / 10" counter with arrows that step through the stock universe. */
+function TickerCounter() {
+  const { stocks, ticker, setTicker } = useApp();
+  if (!stocks.length) return null;
+  const i = Math.max(0, stocks.findIndex(s => s.ticker === ticker));
+  const step = d => setTicker(stocks[(i + d + stocks.length) % stocks.length].ticker);
+  return (
+    <div className="hidden items-center gap-3 sm:flex">
+      <button type="button" onClick={() => step(-1)} className="label hover:text-ink" aria-label="Previous stock">←</button>
+      <span className="mono text-xs">
+        <span className="font-medium">{ticker}</span>
+        <span className="ml-2 text-ink/50">{pad2(i + 1)} / {pad2(stocks.length)}</span>
+      </span>
+      <button type="button" onClick={() => step(1)} className="label hover:text-ink" aria-label="Next stock">→</button>
+    </div>
+  );
+}
+
+export default function Topnav() {
   const [open, setOpen] = useState(false);
-  const navigate = useNavigate();
 
-  const pages = [
-    { to: '/',          label: 'Dashboard' },
-    { to: '/forecasts', label: 'Forecasts' },
-    { to: '/compare',   label: 'Compare'   },
-    { to: '/metrics',   label: 'Metrics'   },
-  ];
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = e => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+  }, [open]);
 
   return (
     <>
-      <header style={{
-        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100,
-        background: 'rgba(10,10,15,0.85)',
-        backdropFilter: 'blur(18px)',
-        borderBottom: '1px solid rgba(255,255,255,0.06)',
-        height: 58,
-        display: 'flex', alignItems: 'center',
-      }}>
-        <div style={{
-          maxWidth: 1280, width: '100%', margin: '0 auto',
-          padding: '0 32px',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        }}>
+      <header className="sticky top-0 z-50 border-b border-ink/15 bg-paper/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-8">
+          <Link to="/" className="font-display text-2xl uppercase leading-none tracking-tight text-ink no-underline">
+            FinForecast
+          </Link>
 
-          {/* Left nav */}
-          <nav style={{ display: 'flex', gap: 6 }}>
-            {pages.map(p => (
-              <NavLink
-                key={p.to}
-                to={p.to}
-                end={p.to === '/'}
-                className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-                style={{ padding: '6px 12px', borderRadius: 8 }}
-              >
+          <nav className="hidden items-center gap-7 lg:flex" aria-label="Main">
+            {PAGES.map(p => (
+              <NavLink key={p.to} to={p.to} end={p.to === '/'}
+                className={({ isActive }) => `link-u label !text-ink ${isActive ? 'active' : ''}`}>
                 {p.label}
               </NavLink>
             ))}
           </nav>
 
-          {/* Centre wordmark — Clyde style */}
-          <div
-            style={{
-              position: 'absolute', left: '50%', transform: 'translateX(-50%)',
-              display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
-            }}
-            onClick={() => navigate('/')}
-          >
-            {/* Logo: three stacked rotated squares like Clyde's diamond geometry */}
-            <div style={{ position: 'relative', width: 22, height: 22 }}>
-              <div style={{
-                position: 'absolute', width: 11, height: 11,
-                background: '#FFF100', borderRadius: 2,
-                transform: 'rotate(45deg)', top: 0, left: 0, opacity: 0.9,
-              }} />
-              <div style={{
-                position: 'absolute', width: 11, height: 11,
-                background: '#FFF100', borderRadius: 2,
-                transform: 'rotate(45deg)', top: 5, left: 5, opacity: 0.45,
-              }} />
-            </div>
-            <span style={{
-              fontFamily: "'DM Serif Display', serif",
-              fontSize: '1.15rem',
-              letterSpacing: '-0.02em',
-              color: 'var(--text)',
-            }}>
-              FinForecast
-            </span>
-            <span style={{
-              fontFamily: "'DM Sans', sans-serif",
-              fontSize: '0.7rem',
-              color: 'var(--faint)',
-              fontWeight: 400,
-              marginLeft: 2,
-            }}>
-              by Samuel.O
-            </span>
-          </div>
-
-          {/* Right: Login + Settings pill */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <NavLink to="/settings" className="nav-link" style={{ padding: '6px 12px' }}>
-              Settings
-            </NavLink>
-            <button
-              className="btn-demo"
-              style={{ padding: '8px 20px', fontSize: '0.8rem' }}
-              onClick={() => fetch('/api/pipeline/run').catch(() => {})}
-            >
-              Run Pipeline
+          <div className="flex items-center gap-3 sm:gap-5">
+            <TickerCounter />
+            <ThemeToggle className="hidden sm:inline-flex" />
+            <button type="button" className="pill is-on" onClick={() => setOpen(true)} aria-expanded={open} aria-controls="site-menu">
+              Menu <span aria-hidden>≡</span>
             </button>
           </div>
         </div>
       </header>
-      {/* Spacer */}
-      <div style={{ height: 58 }} />
+
+      <div id="site-menu" className={`menu-overlay ${open ? 'open' : ''}`} aria-hidden={!open} role="dialog" aria-label="Site menu">
+        <div className="mx-auto flex h-16 w-full max-w-[1320px] items-center justify-between px-4 sm:px-8">
+          <span className="font-display text-2xl uppercase">FinForecast</span>
+          <button type="button" className="pill" style={{ borderColor: 'currentColor' }} onClick={() => setOpen(false)} tabIndex={open ? 0 : -1}>
+            Close ✕
+          </button>
+        </div>
+        <nav className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col justify-center gap-2 px-4 sm:px-8" aria-label="Menu">
+          {PAGES.map((p, i) => (
+            <NavLink key={p.to} to={p.to} end={p.to === '/'} onClick={() => setOpen(false)} tabIndex={open ? 0 : -1}
+              className={({ isActive }) => `menu-link ${isActive ? 'active' : ''}`}>
+              <span className="mono text-sm opacity-60" style={{ fontFamily: 'JetBrains Mono, monospace' }}>{pad2(i + 1)}</span>
+              {p.label}
+              <span className="hidden text-sm normal-case opacity-60 md:inline" style={{ fontFamily: 'Inter, sans-serif' }}>{p.note}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center justify-between gap-4 px-4 pb-8 text-xs opacity-70 sm:px-8">
+          <span>GARCH · ARIMA-GARCH · GNN-Transformer — 15-day forecasts</span>
+          <span>Esc to close</span>
+        </div>
+      </div>
     </>
   );
 }
